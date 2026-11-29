@@ -736,7 +736,8 @@ function simulateOtherFixtures(currentIndex){
   const hp=hs.reduce((n,p)=>n+(p.overall||50),0),ap=as.reduce((n,p)=>n+(p.overall||50),0);
   const hg=randomInt(3)+(hp>ap?1:0),ag=randomInt(3)+(ap>hp?1:0);
   updateRecord(ht,hg,ag);updateRecord(at,ag,hg);
-}
+ }
+} // FIX: closes simulateOtherFixtures() so the rest of the script can run.
 
 /* MATCH FINISH AND REWARDS */
 function finishMatch(){
