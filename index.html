@@ -852,8 +852,20 @@ function rollRarity(){
  return "Grey";
 }
 function rollReward(){
- const rarity=rollRarity(),position=pick(rarityPositions);
- return makeGenericPlayer(position,rarity);
+ const rarity=rollRarity();
+
+ // Normal match rewards must come from the Football For Life roster.
+ const available=fflPlayers.filter(template=>
+  !game.squad.some(p=>p.name===template[0])
+ );
+
+ // If every FFL player has already been recruited, allow duplicates
+ // from the exclusive roster rather than generating generic players.
+ const template=available.length
+  ?pick(available)
+  :pick(fflPlayers);
+
+ return makeFFLPlayer(template,rarity);
 }
 function chooseReward(index){
  if(!pendingReward||!pendingReward.cards[index])return;
