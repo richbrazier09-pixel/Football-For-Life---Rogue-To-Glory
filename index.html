@@ -307,15 +307,12 @@ function startRun(){
    teams:[],table:[],rewardCount:0,lineup:null,legendRewarded:[]
   };
 
-  // Start with a keeper and a selection of real FFL outfield players.
   const keepers=fflPlayers.filter(p=>p[1].includes("GK"));
   const outfield=fflPlayers.filter(p=>!p[1].includes("GK"));
   game.squad.push(makeFFLPlayer(pick(keepers),"Grey"));
   const shuffled=outfield.slice().sort(()=>Math.random()-.5);
   shuffled.slice(0,13).forEach(template=>game.squad.push(makeFFLPlayer(template,"Grey")));
 
-  // Previously saved cards can join a run, but FFL-exclusive cards are only
-  // generated from the FFL player pool during runs.
   readCollection().forEach(card=>{
    if(game.squad.length<45){
     game.squad.push({...card,id:"saved_"+Math.random().toString(36).slice(2),
@@ -338,7 +335,7 @@ function startRun(){
  }catch(e){showFatalError("Could not start the run: "+e.message);console.error(e);}
 }
 function makeAISquad(){
- const positions=["GK","CB","CB","LB","RB","CM","CM","CDM","CAM","LW","RW","ST","ST","RM"];
+ const positions=["GK","CB","CB","FB","FB","CM","CM","CDM","CAM","LW","RW","ST","ST","WB"];
  return positions.map(pos=>makePlayer(pick(firstNamesFallback),pos,"Grey",false,[pos]));
 }
 const firstNamesFallback=["Alex","Jamie","Taylor","Morgan","Casey","Jordan","Riley","Drew"];
@@ -411,38 +408,21 @@ function renderTable(){
  $("cupList").innerHTML=game.cup.history.map(x=>`<p>${x}</p>`).join("")+`<p>Current cup round: ${game.cup.round+1}</p><p>${game.cup.eliminated?"Eliminated":game.cup.champion?"Cup winners":"Still competing"}</p>`;
 }
 
-/* FORMATIONS AND ELIGIBILITY */
+/* FORMATIONS — ONLY THE ROSTER'S EXACT POSITION LABELS */
 const formationDefinitions={
- "4-4-2":[["ST","ST"],["LM","CM","CM","RM"],["LB","CB","CB","RB"],["GK"]],
- "4-3-3":[["LW","ST","RW"],["CM","CM","CM"],["LB","CB","CB","RB"],["GK"]],
- "4-2-3-1":[["ST"],["LW","CAM","RW"],["CDM","CDM"],["LB","CB","CB","RB"],["GK"]],
- "5-3-2":[["ST","ST"],["CM","CM","CAM"],["LB","CB","CB","CB","RB"],["GK"]],
- "3-4-1-2":[["ST","ST"],["CAM"],["LM","CM","CM","RM"],["CB","CB","CB"],["GK"]]
+ "4-4-2":[["ST","ST"],["WB","CM","CM","WB"],["FB","CB","CB","FB"],["GK"]],
+ "4-3-3":[["LW","ST","RW"],["CM","CM","CM"],["FB","CB","CB","FB"],["GK"]],
+ "4-2-3-1":[["ST"],["LW","CAM","RW"],["CDM","CDM"],["FB","CB","CB","FB"],["GK"]],
+ "5-3-2":[["ST","ST"],["CM","CM","CAM"],["FB","CB","CB","CB","FB"],["GK"]],
+ "3-4-1-2":[["ST","ST"],["CAM"],["WB","CM","CM","WB"],["CB","CB","CB"],["GK"]]
 };
 
 function playerPositions(p){return p.positions?.length?p.positions:[p.position];}
+
+/* Strict eligibility: no positional conversions are allowed. */
 function eligibleForRole(p,role){
  if(!p)return false;
- const positions=playerPositions(p);
- const accepted={
-  GK:["GK"],
-  ST:["ST"],
-  LW:["LW","WB","FB"],
-  RW:["RW","WB","FB"],
-  LM:["LW","WB","FB","CM"],
-  RM:["RW","WB","FB","CM"],
-  CAM:["CAM","CM"],
-  CM:["CM","CDM","CAM","WB","FB"],
-  CDM:["CDM","CM"],
-  LB:["FB","WB","CB"],
-  RB:["FB","WB","CB"],
-  CB:["CB","FB","WB"],
-  LWB:["WB","FB","LW"],
-  RWB:["WB","FB","RW"]
- };
- if(role==="GK")return positions.includes("GK");
- if(positions.includes("GK"))return false;
- return (accepted[role]||[role]).some(pos=>positions.includes(pos));
+ return playerPositions(p).includes(role);
 }
 function resetLineup(){game.lineup=null;}
 function getFormationSlots(){
@@ -451,8 +431,7 @@ function getFormationSlots(){
  if(!game.lineup){
   const used=new Set();
   game.lineup=rows.flatMap(row=>row.map(role=>{
-   let p=available.find(x=>!used.has(x.id)&&eligibleForRole(x,role));
-   if(!p)p=available.find(x=>!used.has(x.id)&&(role==="GK"?playerPositions(x).includes("GK"):!playerPositions(x).includes("GK")));
+   const p=available.find(x=>!used.has(x.id)&&eligibleForRole(x,role));
    if(p)used.add(p.id);
    return p?.id||null;
   }));
@@ -489,8 +468,10 @@ function changeFormationPlayer(slotIndex,newId){
  if(!newId)return;
  const oldId=game.lineup[slotIndex],old=game.squad.find(p=>p.id===oldId),next=game.squad.find(p=>p.id===newId);
  if(!old||!next)return;
- if(playerPositions(old).includes("GK")!==playerPositions(next).includes("GK")){
-  alert("Goalkeepers can only play in goal.");return;
+ const role=formationDefinitions[$("formation").value].flat().at(slotIndex);
+ if(!eligibleForRole(next,role)){
+  alert(`${next.name} cannot play ${role}. Their positions are: ${playerPositions(next).join(", ")}.`);
+  return;
  }
  const otherIndex=game.lineup.indexOf(newId);
  game.lineup[slotIndex]=newId;
@@ -737,7 +718,7 @@ function simulateOtherFixtures(currentIndex){
   const hg=randomInt(3)+(hp>ap?1:0),ag=randomInt(3)+(ap>hp?1:0);
   updateRecord(ht,hg,ag);updateRecord(at,ag,hg);
  }
-} // FIX: closes simulateOtherFixtures() so the rest of the script can run.
+}
 
 /* MATCH FINISH AND REWARDS */
 function finishMatch(){
@@ -838,6 +819,7 @@ function cupVictory(){
  $("rewardTitle").textContent="Cup Victory — Choose a Legend";
  $("rewardChoices").innerHTML=`<p class="small">A special legend card is your reward for winning the cup match. Choose one to recruit.</p>`+
  cards.map((p,i)=>cardHTML(p,`<button onclick="chooseLegendReward(${i})">Recruit this legend</button>`)).join("");
+ $("rewardExtra").innerHTML="";
  pendingReward={cards,callback:()=>{renderAll();showScreen("fixtures");}};
 }
 function chooseLegendReward(index){
