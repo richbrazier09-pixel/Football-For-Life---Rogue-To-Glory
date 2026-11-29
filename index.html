@@ -37,11 +37,15 @@ button:disabled{opacity:.4;cursor:not-allowed}
 table{border-collapse:collapse;width:100%;font-size:14px}
 td,th{padding:8px;border-bottom:1px solid var(--line);text-align:left}
 #pitch{background:linear-gradient(#176a43,#125235);border:3px solid #d4e8d9;border-radius:12px;padding:12px;min-height:350px}
-.pitchline{display:flex;justify-content:space-around;gap:6px;margin:12px 0;flex-wrap:wrap}
-.pitchplayer{background:#e7f2e9;color:#12291d;padding:8px;border-radius:8px;text-align:center;min-width:85px;font-size:12px;max-width:150px;transition:box-shadow .15s,border-color .15s}
+.pitchline{display:flex;justify-content:center;align-items:stretch;gap:8px;margin:15px auto;flex-wrap:nowrap;width:100%}
+.pitchplayer{background:#e7f2e9;color:#12291d;padding:8px 5px;border-radius:8px;text-align:center;min-width:0;flex:1;max-width:150px;font-size:12px;transition:box-shadow .15s,border-color .15s;overflow-wrap:anywhere}
 .pitchplayer.in-position{box-shadow:0 0 0 3px #43e58b,0 0 13px 4px #43e58b;border:1px solid #43e58b}
 .pitchplayer.out-position{box-shadow:0 0 0 3px #ff9a42,0 0 13px 4px #ff9a42;border:1px solid #ff9a42}
-.pitchplayer select{width:100%;max-width:130px;background:#263446}
+.pitchplayer select{width:100%;max-width:130px;background:#263446;padding:7px 3px;font-size:11px;margin:5px 0 0}
+.pitch-role{font-weight:bold;font-size:13px;display:block;margin-bottom:5px}
+.pitch-name{font-weight:bold;display:block;min-height:30px}
+.pitch-ovr{display:block;margin:4px 0;font-size:11px}
+.pitch-empty{opacity:.75;border:1px dashed #d4e8d9;background:#14452f;color:white}
 #commentary{background:#0c131c;border:1px solid var(--line);border-radius:10px;padding:14px;min-height:130px;line-height:1.6}
 .highlight{font-size:18px;color:var(--gold);font-weight:bold}
 .errorbox{background:#632f35;border:1px solid #ff8d8d;padding:12px;border-radius:8px;margin:12px 0}
@@ -52,7 +56,18 @@ td,th{padding:8px;border-bottom:1px solid var(--line);text-align:left}
 .glow-dot{width:11px;height:11px;border-radius:50%;display:inline-block}
 .glow-dot.green{background:#43e58b;box-shadow:0 0 7px #43e58b}
 .glow-dot.orange{background:#ff9a42;box-shadow:0 0 7px #ff9a42}
-@media(max-width:600px){main{padding:7px}#map{height:380px}table{font-size:12px}.pitchplayer{min-width:75px;padding:5px}}
+.formation-note{font-size:12px;color:var(--muted);margin:8px 0}
+@media(max-width:600px){
+ main{padding:7px}
+ #map{height:380px}
+ table{font-size:12px}
+ .pitchline{gap:4px;margin:10px auto}
+ .pitchplayer{padding:6px 2px;font-size:10px}
+ .pitchplayer select{font-size:10px}
+ .pitch-role{font-size:11px}
+ .pitch-name{font-size:10px}
+ .pitch-ovr{font-size:10px}
+}
 </style>
 </head>
 <body>
@@ -106,14 +121,24 @@ td,th{padding:8px;border-bottom:1px solid var(--line);text-align:left}
 <section id="tacticsScreen" class="hidden">
 <div class="panel">
 <h2>Team Tactics</h2>
-<label>Formation <select id="formation" onchange="resetLineup();renderTactics()">
-<option>4-4-2</option><option>4-3-3</option><option>4-2-3-1</option><option>5-3-2</option><option>3-4-1-2</option>
-</select></label>
+<label>Formation
+<select id="formation" onchange="resetLineup();renderTactics()">
+<option value="4-4-2">4-4-2</option>
+<option value="4-3-3">4-3-3</option>
+<option value="4-2-3-1">4-2-3-1</option>
+<option value="5-3-2">5-3-2</option>
+<option value="3-4-1-2">3-4-1-2</option>
+</select>
+</label>
 <div class="glow-key">
 <span><i class="glow-dot green"></i> Eligible position</span>
 <span><i class="glow-dot orange"></i> Out of position</span>
 </div>
-<p id="tokenInventory"></p><div id="pitch"></div><div id="captainSelect"></div><div id="tacticSubs"></div>
+<p class="formation-note">The pitch is arranged from forwards at the top to goalkeeper at the bottom. You can select any player in an outfield slot; orange means they are outside their supplied positions.</p>
+<p id="tokenInventory"></p>
+<div id="pitch"></div>
+<div id="captainSelect"></div>
+<div id="tacticSubs"></div>
 </div>
 </section>
 
@@ -248,7 +273,7 @@ const randomInt=max=>Math.floor(Math.random()*max);
 const pick=a=>a[randomInt(a.length)];
 const chance=percent=>Math.random()*100<Math.max(0,Math.min(100,percent));
 
-function makePlayer(name,position,rarity="Grey",legend=false,positions=null){
+function makePlayer(name,position,rarity="Grey",legend=false,positions=null,exclusive=false){
  const validPositions=positions||[position];
  return {
   id:"p_"+Math.random().toString(36).slice(2),
@@ -256,26 +281,23 @@ function makePlayer(name,position,rarity="Grey",legend=false,positions=null){
   overall:legend?null:overall[rarity],token:null,glass:false,injured:false,
   goals:0,assists:0,appearances:0,training:0,
   ability:legend?"Unique legend ability":null,captainBonus:false,
-  exclusive:!legend
+  exclusive:!!exclusive
  };
 }
 function makeFFLPlayer(template,rarity){
  const positions=template[1];
  const chosen=pick(positions);
- return makePlayer(template[0],chosen,rarity,false,positions);
-}
-function randomFFLPlayer(position,rarity){
- let pool=fflPlayers.filter(p=>p[1].includes(position));
- if(!pool.length)pool=fflPlayers.filter(p=>p[1].some(x=>x!=="GK"));
- const template=pick(pool);
- return makeFFLPlayer(template,rarity);
+ return makePlayer(template[0],chosen,rarity,false,positions,true);
 }
 function makeLegend(template,rarity="Gold"){
  const positions=template[1];
- return makePlayer(template[0],pick(positions),rarity,true,positions);
+ return makePlayer(template[0],pick(positions),rarity,true,positions,true);
 }
-function randomPlayer(position,rarity="Grey"){
- return randomFFLPlayer(position,rarity);
+const genericFirstNames=["Alex","Jamie","Taylor","Morgan","Casey","Jordan","Riley","Drew","Charlie","Harper","Cameron","Avery"];
+const genericSurnames=["Mason","Brooks","Reed","Hayes","Bennett","Foster","Parker","Cole","Morgan","Price","Bailey","Turner"];
+function makeGenericPlayer(position,rarity){
+ const name=pick(genericFirstNames)+" "+pick(genericSurnames);
+ return makePlayer(name,position,rarity,false,[position],false);
 }
 function rarityClass(p){return p.legend?"legend":p.rarity.toLowerCase();}
 function cardHTML(p,extra=""){
@@ -313,14 +335,15 @@ function startRun(){
   const shuffled=outfield.slice().sort(()=>Math.random()-.5);
   shuffled.slice(0,13).forEach(template=>game.squad.push(makeFFLPlayer(template,"Grey")));
 
-  readCollection().forEach(card=>{
+  /* Only non-FFL cards from the permanent collection carry into a new run. */
+  readCollection().filter(card=>!card.exclusive&&!card.legend).forEach(card=>{
    if(game.squad.length<45){
     game.squad.push({...card,id:"saved_"+Math.random().toString(36).slice(2),
      goals:0,assists:0,appearances:0,training:0,injured:false});
    }
   });
 
-  game.captain=game.squad.find(p=>p.position!=="GK")?.id||null;
+  game.captain=game.squad.find(p=>!playerPositions(p).includes("GK"))?.id||null;
   if(game.perk==="Captain My Captain"){
    const c=game.squad.find(p=>p.id===game.captain);if(c)c.captainBonus=true;
   }
@@ -330,13 +353,18 @@ function startRun(){
    ...game.teams.map(t=>({name:t.name,points:0,w:0,d:0,l:0,gf:0,ga:0}))];
   game.fixtures=makeFixtures();
 
-  $("startScreen").classList.add("hidden");$("nav").classList.remove("hidden");
-  renderAll();showScreen("map");
- }catch(e){showFatalError("Could not start the run: "+e.message);console.error(e);}
+  $("startScreen").classList.add("hidden");
+  $("nav").classList.remove("hidden");
+  renderAll();
+  showScreen("map");
+ }catch(e){
+  showFatalError("Could not start the run: "+e.message);
+  console.error(e);
+ }
 }
 function makeAISquad(){
  const positions=["GK","CB","CB","FB","FB","CM","CM","CDM","CAM","LW","RW","ST","ST","WB"];
- return positions.map(pos=>makePlayer(pick(firstNamesFallback),pos,"Grey",false,[pos]));
+ return positions.map(pos=>makePlayer(pick(firstNamesFallback),pos,"Grey",false,[pos],false));
 }
 const firstNamesFallback=["Alex","Jamie","Taylor","Morgan","Casey","Jordan","Riley","Drew"];
 function makeFixtures(){
@@ -353,7 +381,8 @@ function makeCup(){
 /* NAVIGATION AND MAP */
 function showScreen(name){
  document.querySelectorAll("main>section").forEach(s=>s.classList.add("hidden"));
- const section=$(name+"Screen");if(section)section.classList.remove("hidden");
+ const section=$(name+"Screen");
+ if(section)section.classList.remove("hidden");
  if(!game&&name!=="start")return;
  if(name==="map")initMap();
  if(name==="training")renderTraining();
@@ -408,77 +437,155 @@ function renderTable(){
  $("cupList").innerHTML=game.cup.history.map(x=>`<p>${x}</p>`).join("")+`<p>Current cup round: ${game.cup.round+1}</p><p>${game.cup.eliminated?"Eliminated":game.cup.champion?"Cup winners":"Still competing"}</p>`;
 }
 
-/* FORMATIONS — ONLY THE ROSTER'S EXACT POSITION LABELS */
+/* FORMATIONS — TOP TO BOTTOM: ATTACK, MIDFIELD, DEFENCE, GOALKEEPER */
 const formationDefinitions={
- "4-4-2":[["ST","ST"],["WB","CM","CM","WB"],["FB","CB","CB","FB"],["GK"]],
- "4-3-3":[["LW","ST","RW"],["CM","CM","CM"],["FB","CB","CB","FB"],["GK"]],
- "4-2-3-1":[["ST"],["LW","CAM","RW"],["CDM","CDM"],["FB","CB","CB","FB"],["GK"]],
- "5-3-2":[["ST","ST"],["CM","CM","CAM"],["FB","CB","CB","CB","FB"],["GK"]],
- "3-4-1-2":[["ST","ST"],["CAM"],["WB","CM","CM","WB"],["CB","CB","CB"],["GK"]]
+ "4-4-2":[
+  ["ST","ST"],
+  ["WB","CM","CM","WB"],
+  ["FB","CB","CB","FB"],
+  ["GK"]
+ ],
+ "4-3-3":[
+  ["LW","ST","RW"],
+  ["CM","CM","CM"],
+  ["FB","CB","CB","FB"],
+  ["GK"]
+ ],
+ "4-2-3-1":[
+  ["ST"],
+  ["LW","CAM","RW"],
+  ["CDM","CDM"],
+  ["FB","CB","CB","FB"],
+  ["GK"]
+ ],
+ "5-3-2":[
+  ["ST","ST"],
+  ["CM","CM","CAM"],
+  ["FB","CB","CB","CB","FB"],
+  ["GK"]
+ ],
+ "3-4-1-2":[
+  ["ST","ST"],
+  ["CAM"],
+  ["WB","CM","CM","WB"],
+  ["CB","CB","CB"],
+  ["GK"]
+ ]
 };
 
-function playerPositions(p){return p.positions?.length?p.positions:[p.position];}
+function playerPositions(p){
+ return p&&Array.isArray(p.positions)&&p.positions.length?p.positions:[p?.position].filter(Boolean);
+}
 
-/* Strict eligibility: no positional conversions are allowed. */
+/* Exact match only. No CB-to-FB, WB-to-LW, or other automatic conversions. */
 function eligibleForRole(p,role){
  if(!p)return false;
  return playerPositions(p).includes(role);
 }
-function resetLineup(){game.lineup=null;}
+function isGoalkeeper(p){
+ return playerPositions(p).includes("GK");
+}
+function resetLineup(){
+ game.lineup=null;
+}
+function formationRoles(){
+ const formation=$("formation").value;
+ return formationDefinitions[formation]||formationDefinitions["4-4-2"];
+}
 function getFormationSlots(){
- const rows=formationDefinitions[$("formation").value]||formationDefinitions["4-4-2"];
+ const rows=formationRoles();
  const available=game.squad.filter(p=>!p.injured);
+ const flatRoles=rows.flat();
  if(!game.lineup){
   const used=new Set();
-  game.lineup=rows.flatMap(row=>row.map(role=>{
-   const p=available.find(x=>!used.has(x.id)&&eligibleForRole(x,role));
+  game.lineup=flatRoles.map(role=>{
+   /* First preference: a player who can play the exact role. */
+   let p=available.find(x=>!used.has(x.id)&&eligibleForRole(x,role));
+   /* If none is available, fill the slot with an unused outfield player.
+      This makes the player visibly orange rather than leaving the slot unusable. */
+   if(!p&&role!=="GK"){
+    p=available.find(x=>!used.has(x.id)&&!isGoalkeeper(x));
+   }
+   /* A goalkeeper slot can only be filled by a goalkeeper. */
+   if(!p&&role==="GK"){
+    p=available.find(x=>!used.has(x.id)&&isGoalkeeper(x));
+   }
    if(p)used.add(p.id);
    return p?.id||null;
-  }));
+  });
  }
- let index=0;
  return rows.map(row=>row.map(role=>{
-  const id=game.lineup[index++],p=available.find(x=>x.id===id);
-  return {role,player:p||null};
- }));
+  const index=flatRoles.indexOf(role);
+  return {role,player:null};
+ })).map((row,rowIndex)=>{
+  const offset=rows.slice(0,rowIndex).reduce((n,r)=>n+r.length,0);
+  return row.map((slot,col)=>{
+   const id=game.lineup[offset+col];
+   const player=available.find(p=>p.id===id)||null;
+   return {role:slot.role,player};
+  });
+ });
 }
 function renderTactics(){
  if(!game)return;
  const rows=getFormationSlots();
- $("pitch").innerHTML=rows.map((row,r)=>`<div class="pitchline">${row.map((slot,c)=>{
-  const p=slot.player,flatIndex=rows.slice(0,r).reduce((n,x)=>n+x.length,0)+c;
-  if(!p)return `<div class="pitchplayer">${slot.role}<br>Empty</div>`;
-  const inPosition=eligibleForRole(p,slot.role);
-  const choices=game.squad.filter(x=>!x.injured&&x.id!==p.id&&
-   (slot.role==="GK"?playerPositions(x).includes("GK"):!playerPositions(x).includes("GK")));
-  return `<div class="pitchplayer ${inPosition?"in-position":"out-position"}">
-   <b>${slot.role}</b><br>${p.id===game.captain?"© ":""}${p.name}<br>
-   ${p.overall??"Legend"} OVR
-   <select onchange="changeFormationPlayer(${flatIndex},this.value)">
-   <option value="">Change player…</option>
-   ${choices.map(x=>`<option value="${x.id}">${x.name}</option>`).join("")}
-   </select></div>`;
- }).join("")}</div>`).join("");
+ $("pitch").innerHTML=rows.map((row,r)=>`
+  <div class="pitchline formation-row-${r}">
+  ${row.map((slot,c)=>{
+   const p=slot.player;
+   const flatIndex=rows.slice(0,r).reduce((n,x)=>n+x.length,0)+c;
+   if(!p)return `<div class="pitchplayer pitch-empty"><span class="pitch-role">${slot.role}</span>Empty</div>`;
+   const inPosition=eligibleForRole(p,slot.role);
+   const choices=game.squad.filter(x=>!x.injured&&
+    (slot.role==="GK"?isGoalkeeper(x):!isGoalkeeper(x)));
+   return `<div class="pitchplayer ${inPosition?"in-position":"out-position"}">
+    <span class="pitch-role">${slot.role}</span>
+    <span class="pitch-name">${p.id===game.captain?"© ":""}${p.name}</span>
+    <span class="pitch-ovr">${p.overall??"Legend"} OVR</span>
+    <select aria-label="Choose player for ${slot.role}" onchange="changeFormationPlayer(${flatIndex},this.value)">
+     <option value="${p.id}" selected>${p.name}</option>
+     ${choices.filter(x=>x.id!==p.id).map(x=>`<option value="${x.id}">${x.name}</option>`).join("")}
+    </select>
+   </div>`;
+  }).join("")}
+  </div>`).join("");
+
  $("tokenInventory").textContent="Token inventory: "+(game.tokensEarned.join(", ")||"None yet");
- const out=game.squad.filter(p=>!playerPositions(p).includes("GK"));
+ const out=game.squad.filter(p=>!isGoalkeeper(p));
  $("captainSelect").innerHTML=`<p>Captain: <select onchange="setCaptain(this.value)">${out.map(p=>`<option value="${p.id}" ${p.id===game.captain?"selected":""}>${p.name}</option>`).join("")}</select></p>`;
  $("tacticSubs").innerHTML="<h3>Squad and substitutes</h3>"+game.squad.map(p=>`<span class="badge">${p.name}${p.id===game.captain?" ©":""}</span>`).join("");
 }
 function changeFormationPlayer(slotIndex,newId){
  if(!newId)return;
- const oldId=game.lineup[slotIndex],old=game.squad.find(p=>p.id===oldId),next=game.squad.find(p=>p.id===newId);
- if(!old||!next)return;
- const role=formationDefinitions[$("formation").value].flat().at(slotIndex);
- if(!eligibleForRole(next,role)){
-  alert(`${next.name} cannot play ${role}. Their positions are: ${playerPositions(next).join(", ")}.`);
+ const roles=formationRoles().flat();
+ const role=roles[slotIndex];
+ const next=game.squad.find(p=>p.id===newId);
+ if(!next||!role)return;
+ if(role==="GK"&&!isGoalkeeper(next)){
+  alert(`${next.name} is not listed as a goalkeeper.`);
+  renderTactics();
   return;
  }
+ if(role!=="GK"&&isGoalkeeper(next)){
+  alert("A goalkeeper can only be selected in the goalkeeper position.");
+  renderTactics();
+  return;
+ }
+
+ /* Allow outfield players in any outfield slot.
+    Eligibility controls the glow, not whether the selection is allowed. */
+ const previousId=game.lineup[slotIndex];
  const otherIndex=game.lineup.indexOf(newId);
  game.lineup[slotIndex]=newId;
- if(otherIndex>=0)game.lineup[otherIndex]=oldId;
+ if(otherIndex>=0&&otherIndex!==slotIndex){
+  game.lineup[otherIndex]=previousId;
+ }
  renderTactics();
 }
-function setCaptain(id){game.captain=id;renderTactics();}
+function setCaptain(id){
+ game.captain=id;
+ renderTactics();
+}
 
 /* SQUAD, STATS, ACHIEVEMENTS */
 function renderSquad(){
@@ -507,15 +614,17 @@ function getStartingXI(){
  return starters;
 }
 function beginLeagueMatch(){
- const fixture=game.fixtures[game.fixtureIndex];if(!fixture||fixture.played)return;
+ const fixture=game.fixtures[game.fixtureIndex];
+ if(!fixture||fixture.played)return;
  if(!game.trainingDone&&!confirm("You have not trained this week. Start the match anyway?"))return;
  beginMatch({type:"league",opponent:game.teams.find(t=>t.name===fixture.op),home:fixture.home,fixture});
 }
 function beginMatch(details){
  const opponent=details.opponent||{name:details.opponentName||"Cup Opponent",squad:makeAISquad()};
  const starters=getStartingXI();
- if(starters.length!==11||!starters.some(p=>playerPositions(p).includes("GK"))){
-  alert("Your starting XI must have 11 players including a goalkeeper.");return;
+ if(starters.length!==11||!starters.some(p=>isGoalkeeper(p))){
+  alert("Your starting XI must have 11 players including a goalkeeper. Check your tactics formation.");
+  return;
  }
  const userPower=starters.reduce((n,p)=>n+(p.overall||80),0);
  const oppPower=opponent.squad.reduce((n,p)=>n+(p.overall||80),0);
@@ -523,14 +632,21 @@ function beginMatch(details){
  const userChances=Math.max(5,Math.min(10,6+Math.round(diff/100)));
  const oppChances=Math.max(5,Math.min(10,6-Math.round(diff/100)));
  const schedule=[...Array(userChances).fill("user"),...Array(oppChances).fill("opponent")];
- for(let i=schedule.length-1;i>0;i--){const j=randomInt(i+1);[schedule[i],schedule[j]]=[schedule[j],schedule[i]];}
+ for(let i=schedule.length-1;i>0;i--){
+  const j=randomInt(i+1);
+  [schedule[i],schedule[j]]=[schedule[j],schedule[i]];
+ }
  match={...details,opponent,starters:starters.slice(),minute:1,userGoals:0,opponentGoals:0,schedule,eventIndex:0,finished:false,appearanceIds:new Set(starters.map(p=>p.id)),substitutions:0,maxSubstitutions:5,current:null};
- match.appearanceIds.forEach(id=>{const p=game.squad.find(x=>x.id===id);if(p)p.appearances++;});
+ match.appearanceIds.forEach(id=>{
+  const p=game.squad.find(x=>x.id===id);
+  if(p)p.appearances++;
+ });
  $("matchTitle").textContent=`Football For Life vs ${opponent.name}`;
  $("matchScreen").classList.remove("hidden");
  document.querySelectorAll("main>section:not(#matchScreen)").forEach(s=>s.classList.add("hidden"));
  $("nav").classList.add("hidden");
- renderSubstitutionControls();nextChance();
+ renderSubstitutionControls();
+ nextChance();
 }
 const scenarios=[
  {type:"penalty",name:"Penalty",description:"A penalty is awarded.",attribute:"Shooting"},
@@ -546,10 +662,12 @@ const scenarios=[
 ];
 function sideSquad(side){return side==="user"?match.starters:match.opponent.squad;}
 function chooseOutfield(side){
- const squad=sideSquad(side).filter(p=>!playerPositions(p).includes("GK")&&!p.injured);
+ const squad=sideSquad(side).filter(p=>!isGoalkeeper(p)&&!p.injured);
  return pick(squad.length?squad:sideSquad(side));
 }
-function chooseKeeper(side){return sideSquad(side).find(p=>playerPositions(p).includes("GK"))||pick(sideSquad(side));}
+function chooseKeeper(side){
+ return sideSquad(side).find(p=>isGoalkeeper(p))||pick(sideSquad(side));
+}
 function rating(player,attribute,side){
  if(!player)return 1;
  let value=Number(player.overall??50);
@@ -564,20 +682,22 @@ function scoringCheck(player,side){
 }
 function getUserAttacker(){
  const select=$("actionPlayer"),id=select?.value;
- return match.starters.find(p=>p.id===id&&!playerPositions(p).includes("GK")&&!p.injured)||match.current?.attacker;
+ return match.starters.find(p=>p.id===id&&!isGoalkeeper(p)&&!p.injured)||match.current?.attacker;
 }
 function selectedScoringChance(){
  const attacker=getUserAttacker();
  return attacker?rating(attacker,"Shooting","user"):0;
 }
 function updateScoringPreview(){
- const preview=$("scoringPreview");if(!preview)return;
+ const preview=$("scoringPreview");
+ if(!preview)return;
  const attacker=getUserAttacker();
  if(!attacker){preview.textContent="No eligible attacker selected.";return;}
  preview.textContent=`${attacker.name} · ${attacker.overall??50} OVR · ${selectedScoringChance()}% scoring chance`;
 }
 function renderSubstitutionControls(){
- const box=$("substitutionControls");if(!box||!match)return;
+ const box=$("substitutionControls");
+ if(!box||!match)return;
  const bench=game.squad.filter(p=>!match.starters.some(s=>s.id===p.id)&&!p.injured);
  const active=match.starters;
  const outOptions=active.map(p=>`<option value="${p.id}">${p.name} · ${p.overall??"Legend"} OVR</option>`).join("");
@@ -593,28 +713,47 @@ function renderSubstitutionControls(){
 }
 function makeSubstitution(){
  if(!match||match.finished)return;
- if(match.substitutions>=match.maxSubstitutions){alert("You have used all your substitutions.");return;}
+ if(match.substitutions>=match.maxSubstitutions){
+  alert("You have used all your substitutions.");
+  return;
+ }
  const outId=$("subOut")?.value,inId=$("subIn")?.value;
  const outIndex=match.starters.findIndex(p=>p.id===outId);
  const incoming=game.squad.find(p=>p.id===inId);
- if(outIndex<0||!incoming){alert("Choose a player on the pitch and a substitute.");return;}
- const outgoing=match.starters[outIndex];
- if(playerPositions(outgoing).includes("GK")!==playerPositions(incoming).includes("GK")){
-  alert("A goalkeeper can only be replaced by another goalkeeper.");return;
+ if(outIndex<0||!incoming){
+  alert("Choose a player on the pitch and a substitute.");
+  return;
  }
- if(match.starters.some(p=>p.id===incoming.id)){alert("That player is already on the pitch.");return;}
- match.starters[outIndex]=incoming;match.substitutions++;
- if(!match.appearanceIds.has(incoming.id)){match.appearanceIds.add(incoming.id);incoming.appearances++;}
+ const outgoing=match.starters[outIndex];
+ if(isGoalkeeper(outgoing)!==isGoalkeeper(incoming)){
+  alert("A goalkeeper can only be replaced by another goalkeeper.");
+  return;
+ }
+ if(match.starters.some(p=>p.id===incoming.id)){
+  alert("That player is already on the pitch.");
+  return;
+ }
+ match.starters[outIndex]=incoming;
+ match.substitutions++;
+ if(!match.appearanceIds.has(incoming.id)){
+  match.appearanceIds.add(incoming.id);
+  incoming.appearances++;
+ }
  if(match.current?.side==="user"&&$("actionPlayer")){
-  $("actionPlayer").value=playerPositions(incoming).includes("GK")?getFirstOutfieldId():incoming.id;
+  $("actionPlayer").value=isGoalkeeper(incoming)?getFirstOutfieldId():incoming.id;
   updateScoringPreview();
  }
  renderSubstitutionControls();
  $("commentary").innerHTML+=`<p><b>Substitution:</b> ${incoming.name} replaces ${outgoing.name}.</p>`;
 }
-function getFirstOutfieldId(){return match.starters.find(p=>!playerPositions(p).includes("GK")&&!p.injured)?.id||"";}
+function getFirstOutfieldId(){
+ return match.starters.find(p=>!isGoalkeeper(p)&&!p.injured)?.id||"";
+}
 function nextChance(){
- if(match.eventIndex>=match.schedule.length){finishMatch();return;}
+ if(match.eventIndex>=match.schedule.length){
+  finishMatch();
+  return;
+ }
  match.minute=Math.min(90,Math.round(1+89*match.eventIndex/Math.max(1,match.schedule.length-1)));
  const side=match.schedule[match.eventIndex],situation=pick(scenarios);
  const attacker=chooseOutfield(side),defender=chooseOutfield(side==="user"?"opponent":"user");
@@ -625,7 +764,7 @@ function nextChance(){
  const team=side==="user"?"Football For Life":match.opponent.name;
  $("commentary").innerHTML=`<div class="highlight">${match.minute}' — ${team}</div>${situation.description}<p>${attacker.name} is involved in the move.</p>`;
  if(side==="user"){
-  const eligible=match.starters.filter(p=>!playerPositions(p).includes("GK")&&!p.injured);
+  const eligible=match.starters.filter(p=>!isGoalkeeper(p)&&!p.injured);
   const defaultId=attacker.id;
   $("chanceControls").innerHTML=`<p><b>Your attack: ${situation.name}</b></p>
   <label>Choose player <select id="actionPlayer" onchange="updateScoringPreview()">${eligible.map(p=>`<option value="${p.id}" ${p.id===defaultId?"selected":""}>${p.name} · ${p.overall??"Legend"} OVR</option>`).join("")}</select></label>
@@ -638,7 +777,8 @@ function nextChance(){
  renderSubstitutionControls();
 }
 function resolveChance(){
- const event=match.current;if(!event)return;
+ const event=match.current;
+ if(!event)return;
  const side=event.side,userAttack=side==="user";
  const attacker=userAttack?getUserAttacker():event.attacker;
  if(!attacker)return;
@@ -651,8 +791,10 @@ function resolveChance(){
   else{match.opponentGoals++;attacker.goals++;}
  };
  const attemptShot=player=>{
-  const result=scoringCheck(player,side);shotChance=result.chance;
-  if(result.scored){scoreGoal();return true;}return false;
+  const result=scoringCheck(player,side);
+  shotChance=result.chance;
+  if(result.scored){scoreGoal();return true;}
+  return false;
  };
  if(s.type==="penalty"){
   text=`${attacker.name} steps up to take the penalty.`;
@@ -661,8 +803,10 @@ function resolveChance(){
   else{missed=true;text+=` The penalty goes wide.`;}
  }else if(["corner","cross","header"].includes(s.type)){
   text=s.type==="corner"?"The corner is delivered into the area.":s.type==="cross"?"The cross is sent into the box.":"A high ball is floated towards the forward.";
-  if(!chance(rating(attacker,s.attribute,side))){missed=true;text+=" The delivery misses its target.";}
-  else{
+  if(!chance(rating(attacker,s.attribute,side))){
+   missed=true;
+   text+=" The delivery misses its target.";
+  }else{
    shooter=userAttack?chooseOutfield("user"):chooseOutfield("opponent");
    text+=` ${shooter.name} gets to the ball.`;
    if(attemptShot(shooter))text+=` GOAL! ${shooter.name} scores.`;
@@ -683,14 +827,16 @@ function resolveChance(){
  }else{
   text=`${attacker.name} tries to make something happen.`;
   if(!chance(rating(attacker,s.attribute,side))){
-   broken=true;text+=` ${event.defender.name} wins possession.`;
+   broken=true;
+   text+=` ${event.defender.name} wins possession.`;
   }else{
    text+=` ${attacker.name} creates a shooting opportunity.`;
    if(attemptShot(attacker))text+=" GOAL! The move ends in a goal.";
    else{missed=true;text+=" The shot misses the target.";}
   }
  }
- if(goal)text+=`<br><strong>${scoreLine()}</strong>`;else text+=`<br>${scoreLine()}`;
+ if(goal)text+=`<br><strong>${scoreLine()}</strong>`;
+ else text+=`<br>${scoreLine()}`;
  const outcome=goal?"GOAL":missed?"MISSED":broken?"ATTACK BROKEN DOWN":"CHANCE";
  const chanceText=shotChance!==null?`<p class="small">${shooter.name}: ${shooter.overall??50} OVR — ${shotChance}% scoring probability.</p>`:"";
  $("commentary").innerHTML=`<div class="highlight">${s.name} — ${match.minute}' · ${outcome}</div>${text}${chanceText}`;
@@ -702,7 +848,8 @@ function resolveChance(){
 
 /* LEAGUE TABLE */
 function updateRecord(team,forGoals,againstGoals){
- team.gf+=forGoals;team.ga+=againstGoals;
+ team.gf+=forGoals;
+ team.ga+=againstGoals;
  if(forGoals>againstGoals){team.w++;team.points+=3;}
  else if(forGoals<againstGoals)team.l++;
  else{team.d++;team.points++;}
@@ -711,12 +858,14 @@ function simulateOtherFixtures(currentIndex){
  const opponentName=game.fixtures[currentIndex].op;
  const remaining=clubs.slice(1).filter(n=>n!==opponentName);
  for(let i=0;i<remaining.length;i+=2){
-  const home=remaining[i],away=remaining[i+1];if(!away)continue;
+  const home=remaining[i],away=remaining[i+1];
+  if(!away)continue;
   const ht=game.table.find(t=>t.name===home),at=game.table.find(t=>t.name===away);
   const hs=game.teams.find(t=>t.name===home).squad,as=game.teams.find(t=>t.name===away).squad;
   const hp=hs.reduce((n,p)=>n+(p.overall||50),0),ap=as.reduce((n,p)=>n+(p.overall||50),0);
   const hg=randomInt(3)+(hp>ap?1:0),ag=randomInt(3)+(ap>hp?1:0);
-  updateRecord(ht,hg,ag);updateRecord(at,ag,hg);
+  updateRecord(ht,hg,ag);
+  updateRecord(at,ag,hg);
  }
 }
 
@@ -726,23 +875,34 @@ function finishMatch(){
  match.finished=true;
  const userScore=match.userGoals,opponentScore=match.opponentGoals;
  if(match.type==="league"){
-  const fixture=match.fixture;fixture.played=true;fixture.score=`${userScore}-${opponentScore}`;
+  const fixture=match.fixture;
+  fixture.played=true;
+  fixture.score=`${userScore}-${opponentScore}`;
   updateRecord(game.table.find(t=>t.name==="Football For Life"),userScore,opponentScore);
   updateRecord(game.table.find(t=>t.name===match.opponent.name),opponentScore,userScore);
   simulateOtherFixtures(game.fixtureIndex);
-  game.results.push(fixture.score);game.fixtureIndex++;
+  game.results.push(fixture.score);
+  game.fixtureIndex++;
   if(game.fixtureIndex>=30){endSeason();return;}
-  game.trainingDone=false;game.secondTraining=false;
+  game.trainingDone=false;
+  game.secondTraining=false;
   showReward("League Match Reward",3,()=>{renderAll();showScreen("fixtures");});
  }else{
   const won=userScore>opponentScore;
   game.cup.history.push(`${match.opponent.name}: ${userScore}-${opponentScore} — ${won?"Football For Life win":"Football For Life eliminated"}`);
-  if(!won){game.cup.eliminated=true;$("nav").classList.remove("hidden");showScreen("table");return;}
+  if(!won){
+   game.cup.eliminated=true;
+   $("nav").classList.remove("hidden");
+   showScreen("table");
+   return;
+  }
   cupVictory();
  }
 }
 function showReward(title,count,callback){
- $("matchScreen").classList.add("hidden");$("rewardScreen").classList.remove("hidden");$("nav").classList.add("hidden");
+ $("matchScreen").classList.add("hidden");
+ $("rewardScreen").classList.remove("hidden");
+ $("nav").classList.add("hidden");
  $("rewardTitle").textContent=title;
  pendingReward={cards:Array.from({length:count},()=>rollReward()),callback};
  $("rewardChoices").innerHTML=pendingReward.cards.map((p,i)=>cardHTML(p,`<button onclick="chooseReward(${i})">Choose this card</button>`)).join("");
@@ -750,14 +910,19 @@ function showReward(title,count,callback){
 }
 function rollRarity(){
  const odds=game.perk==="Lucky Scout"&&game.rewardCount<3?[10,50,26,12,2]:[55,25,13,6,1];
- const roll=randomInt(100);let sum=0;
- for(let i=0;i<odds.length;i++){sum+=odds[i];if(roll<sum)return rarities[i];}
+ const roll=randomInt(100);
+ let sum=0;
+ for(let i=0;i<odds.length;i++){
+  sum+=odds[i];
+  if(roll<sum)return rarities[i];
+ }
  return "Grey";
 }
+/* Standard match rewards are generic players, not FFL-exclusive roster members. */
 function rollReward(){
  const rarity=rollRarity();
  const position=pick(rarityPositions);
- return randomFFLPlayer(position,rarity);
+ return makeGenericPlayer(position,rarity);
 }
 function chooseReward(index){
  if(!pendingReward||!pendingReward.cards[index])return;
@@ -766,32 +931,44 @@ function chooseReward(index){
  else{
   const answer=prompt("Squad full. Enter the number of the card to replace:\n"+game.squad.map((p,i)=>`${i+1}. ${p.name} (${p.rarity})`).join("\n"));
   const slot=Number(answer)-1;
-  if(!Number.isInteger(slot)||slot<0||slot>=game.squad.length){alert("Invalid selection. Reward not added.");return;}
-  const removed=game.squad[slot];game.squad[slot]=card;
+  if(!Number.isInteger(slot)||slot<0||slot>=game.squad.length){
+   alert("Invalid selection. Reward not added.");
+   return;
+  }
+  const removed=game.squad[slot];
+  game.squad[slot]=card;
   if(game.lineup?.includes(removed.id))game.lineup=game.lineup.map(id=>id===removed.id?card.id:id);
  }
- combineDuplicates();game.rewardCount++;
+ combineDuplicates();
+ game.rewardCount++;
  $("rewardChoices").innerHTML="";
  $("rewardExtra").innerHTML='<p>Reward added. Matching cards combined where possible.</p><button class="primary" onclick="completeReward()">Continue</button>';
 }
 function completeReward(){
- $("rewardScreen").classList.add("hidden");$("nav").classList.remove("hidden");
- const callback=pendingReward?.callback;pendingReward=null;renderAll();if(callback)callback();
+ $("rewardScreen").classList.add("hidden");
+ $("nav").classList.remove("hidden");
+ const callback=pendingReward?.callback;
+ pendingReward=null;
+ renderAll();
+ if(callback)callback();
 }
 function combineDuplicates(){
  let changed=true;
  while(changed){
   changed=false;
   for(let i=0;i<game.squad.length;i++){
-   const a=game.squad[i];if(a.legend||a.rarity==="Gold")continue;
+   const a=game.squad[i];
+   if(a.legend||a.rarity==="Gold")continue;
    const j=game.squad.findIndex((b,k)=>k!==i&&!b.legend&&b.name===a.name&&b.position===a.position&&b.rarity===a.rarity);
    if(j<0)continue;
    const b=game.squad[j],next=rarities[rarities.indexOf(a.rarity)+1];
-   a.rarity=next;a.overall=Math.min(100,overall[next]+1);
+   a.rarity=next;
+   a.overall=Math.min(100,overall[next]+1);
    if(b.token&&!a.token)a.token=b.token;
    game.squad.splice(j,1);
    if(game.lineup?.includes(b.id))game.lineup=game.lineup.map(id=>id===b.id?a.id:id);
-   changed=true;break;
+   changed=true;
+   break;
   }
  }
 }
@@ -815,7 +992,9 @@ function cupVictory(){
  const choices=pool.slice().sort(()=>Math.random()-.5).slice(0,3);
  const rarity=pick(["Blue","Purple","Gold"]);
  const cards=choices.map(template=>makeLegend(template,rarity));
- $("matchScreen").classList.add("hidden");$("rewardScreen").classList.remove("hidden");$("nav").classList.add("hidden");
+ $("matchScreen").classList.add("hidden");
+ $("rewardScreen").classList.remove("hidden");
+ $("nav").classList.add("hidden");
  $("rewardTitle").textContent="Cup Victory — Choose a Legend";
  $("rewardChoices").innerHTML=`<p class="small">A special legend card is your reward for winning the cup match. Choose one to recruit.</p>`+
  cards.map((p,i)=>cardHTML(p,`<button onclick="chooseLegendReward(${i})">Recruit this legend</button>`)).join("");
@@ -826,7 +1005,10 @@ function chooseLegendReward(index){
  if(!pendingReward||!pendingReward.cards[index])return;
  const legend=pendingReward.cards[index];
  if(game.squad.length<45)game.squad.push(legend);
- else{alert("Your squad is full. Remove a player before recruiting a legend.");return;}
+ else{
+  alert("Your squad is full. Remove a player before recruiting a legend.");
+  return;
+ }
  game.achievements.push("Recruit a Legend");
  $("rewardChoices").innerHTML=cardHTML(legend);
  $("rewardExtra").innerHTML='<p>Legend recruited!</p><button class="primary" onclick="completeReward()">Continue</button>';
@@ -840,19 +1022,28 @@ function endSeason(){
  if(sorted[0]?.name==="Football For Life")game.achievements.push("League Champion");
  const top=game.squad.slice().sort((a,b)=>b.goals-a.goals)[0];
  if(top?.goals>0)game.achievements.push("Golden Boot");
- $("nav").classList.add("hidden");$("matchScreen").classList.add("hidden");$("endScreen").classList.remove("hidden");
+ $("nav").classList.add("hidden");
+ $("matchScreen").classList.add("hidden");
+ $("endScreen").classList.remove("hidden");
  $("keepChoices").innerHTML=game.squad.map((p,i)=>cardHTML(p,`<button onclick="keepCard(${i})">Keep permanently</button>`)).join("");
  $("collection").innerHTML=`<h3>Previously kept cards: ${readCollection().length}</h3>`;
 }
 function keepCard(index){
- const p=game.squad[index];if(!p)return;
- const collection=readCollection();collection.push({...p,accountBound:true});saveCollection(collection);
+ const p=game.squad[index];
+ if(!p)return;
+ const collection=readCollection();
+ collection.push({...p,accountBound:true});
+ saveCollection(collection);
  $("keepChoices").innerHTML="<h3>Card saved to this browser's collection.</h3>";
  $("collection").innerHTML=`<h3>Permanent collection (${collection.length})</h3>`+collection.map(c=>cardHTML(c)).join("");
 }
 
 /* ERROR HANDLING */
-function showFatalError(message){const box=$("fatalError");box.textContent=message;box.classList.remove("hidden");}
+function showFatalError(message){
+ const box=$("fatalError");
+ box.textContent=message;
+ box.classList.remove("hidden");
+}
 window.addEventListener("error",e=>showFatalError("Game script error: "+e.message));
 renderPerks();
 </script>
