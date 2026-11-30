@@ -1,3 +1,4 @@
+```html
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -325,7 +326,7 @@ function rarityClass(rarity){
 
 function cardHTML(player){
   return `
-    <div class="player-card ${rarityClass(player.rarity)}">
+    <div class="card ${rarityClass(player.rarity)}">
       <div class="player-rating">${player.rating}</div>
       <div class="player-name">${player.name}</div>
       <div class="player-position">${player.position}</div>
@@ -342,26 +343,20 @@ function readCollection(){
 }
 
 function saveCollection(){
-  localStorage.setItem(savedKey,JSON.stringify(game.collection));
+  try{localStorage.setItem(savedKey,JSON.stringify(game.collection));}catch(e){console.warn("Collection could not be saved in this browser.",e);}
 }
-
-function renderPerks(){
-  const container=$("perkChoices");
+ function renderPerks(){
+  const container=$("perks");
   if(!container)return;
-
   container.innerHTML=perks.map((perk,i)=>`
-    <button class="perk-card ${selectedPerk===i?"selected":""}" data-perk="${i}">
-      <strong>${perk[0]}</strong>
-      <span>${perk[1]}</span>
-    </button>
-  `).join("");
-
-  container.querySelectorAll("[data-perk]").forEach(button=>{
-    button.addEventListener("click",()=>{
-      selectedPerk=Number(button.dataset.perk);
-      renderPerks();
-    });
-  });
+    <button class="card ${selectedPerk===i?"glass":""}" data-perk="${i}">
+      <strong>${perk[0]}</strong><p>${perk[1]}</p>
+    </button>`).join("");
+  const label=$("selectedPerkText");
+  if(label)label.textContent="Selected perk: "+perks[selectedPerk][0];
+  container.querySelectorAll("[data-perk]").forEach(button=>button.addEventListener("click",()=>{
+    selectedPerk=Number(button.dataset.perk);renderPerks();
+  }));
 }
 
 function makeAISquad(){
@@ -441,6 +436,7 @@ function cupIsDue(){
 }
 
 function startRun(){
+  if(game)return;
   game={
     club:"Football For Life",
     season:1,
@@ -457,6 +453,7 @@ function startRun(){
     achievements:[],
     trainingDone:false,
     cup:makeCup(),
+    tokens:0,
     stats:{played:0,wins:0,draws:0,losses:0,goals:0,conceded:0}
   };
 
@@ -482,19 +479,20 @@ function startRun(){
 }
 
 function showScreen(screen){
-  document.querySelectorAll(".screen").forEach(el=>{
-    el.classList.toggle("active",el.id===screen+"Screen");
+  const screens=["start","map","training","fixtures","table","tactics","squad","stats","achievements","match","reward","end"];
+  screens.forEach(name=>{
+    const el=$(name+"Screen");
+    if(el)el.classList.toggle("hidden",name!==screen);
   });
-
-  document.querySelectorAll("[data-screen]").forEach(el=>{
-    el.classList.toggle("active",el.dataset.screen===screen);
-  });
-
+  const nav=$("nav");
+  if(nav)nav.classList.toggle("hidden",screen==="start");
   if(screen==="fixtures")renderFixtures();
   if(screen==="table")renderTable();
   if(screen==="squad")renderSquad();
   if(screen==="tactics")renderTactics();
   if(screen==="training")renderTraining();
+  if(screen==="stats")renderStats();
+  if(screen==="achievements")renderAchievements();
   if(screen==="map")initMap();
 }
 
@@ -517,30 +515,18 @@ function initMap(){
 }
 
 function renderTraining(){
-  const container=$("trainingContent");
-  if(!container||!game)return;
-
-  container.innerHTML=`
-    <h3>Training Ground</h3>
-    <p>Develop a player before your next fixture.</p>
-    <div class="training-list">
-      ${game.squad.map(player=>`
-        <button class="training-player" data-train="${player.id}">
-          ${player.name} · ${player.rating} · ${player.position}
-        </button>
-      `).join("")}
-    </div>
-  `;
-
-  container.querySelectorAll("[data-train]").forEach(button=>{
-    button.addEventListener("click",()=>train(button.dataset.train));
-  });
+  if(!game)return;
+  const container=$("trainingInfo");
+  if(!container)return;
+  container.innerHTML=`<p>${game.trainingDone?"Training completed for this week.":"Choose a player to improve by one rating point."}</p>
+    <div class="grid">${game.squad.map(p=>`<button data-train="${p.id}" ${game.trainingDone?"disabled":""}>${p.name} · ${p.rating} · ${p.position}</button>`).join("")}</div>`;
+  container.querySelectorAll("[data-train]").forEach(b=>b.addEventListener("click",()=>train(b.dataset.train)));
 }
 
 function train(id){
   if(!game)return;
 
-  const player=game.squad.find(p=>p.id===id);
+  const player=game.squad.find(p=>p.id===id)||(!id?pick(game.squad):null);
   if(!player)return;
 
   if(game.trainingDone){
@@ -558,128 +544,39 @@ function train(id){
 
 function renderFixtures(){
   if(!game)return;
-
-  const container=$("fixturesContent");
+  const container=$("fixturesList");
   if(!container)return;
-
   const fixture=game.fixtures[game.fixtureIndex];
-
-  let html=`
-    <h2>League Fixtures</h2>
-    <p>League match ${Math.min(game.fixtureIndex+1,30)} of 30</p>
-  `;
-
+  let html=`<p>Season ${game.season} · ${game.fixtureIndex}/30 league matches completed</p>`;
   if(cupIsDue()){
-    html+=`
-      <div class="cup-panel">
-        <h2>🏆 ${cupRoundName(game.cup.round)}</h2>
-        <p>Your cup tie is compulsory before the next league fixture.</p>
-        <button id="playCupButton" class="primary-button">
-          Play Cup Match
-        </button>
-      </div>
-    `;
+    const tie=game.cup.rounds[game.cup.round].find(t=>(t.home===game.club||t.away===game.club)&&!t.played);
+    html+=`<div class="panel"><h3>Compulsory ${cupRoundName(game.cup.round)}</h3><p>${tie?`${tie.home} vs ${tie.away}`:"Your cup tie"}</p><p>Play this cup match before continuing the league.</p><button class="primary" id="playCupButton">Play Cup Match</button></div>`;
   }else if(fixture){
-    html+=`
-      <div class="fixture-card">
-        <h3>${game.club} vs ${fixture.opponent}</h3>
-        <p>${fixture.home?"Home":"Away"} fixture</p>
-        <button id="playLeagueButton" class="primary-button">
-          Play Next Match
-        </button>
-      </div>
-    `;
-  }else{
-    html+=`<p>Season complete.</p>`;
-  }
-
-  html+=`
-    <h3>Season progress</h3>
-    <p>${game.fixtureIndex} / 30 league fixtures completed</p>
-  `;
-
+    html+=`<div class="panel"><h3>League Match ${fixture.number}</h3><p>${game.club} vs ${fixture.opponent}</p><p>${fixture.home?"Home":"Away"}</p><button class="primary" id="playLeagueButton">Play Next Match</button></div>`;
+  }else html+="<p>Season complete.</p>";
   container.innerHTML=html;
-
   $("playCupButton")?.addEventListener("click",playNextCup);
   $("playLeagueButton")?.addEventListener("click",beginLeagueMatch);
 }
 
 function renderTable(){
   if(!game)return;
-
-  const table=$("leagueTable");
+  const table=$("tableList");
   if(table){
-    const sorted=game.table.slice().sort((a,b)=>
-      b.points-a.points ||
-      (b.goalsFor-b.goalsAgainst)-(a.goalsFor-a.goalsAgainst) ||
-      b.goalsFor-a.goalsFor
-    );
-
-    table.innerHTML=`
-      <h2>League Table</h2>
-      <table>
-        <thead>
-          <tr><th>#</th><th>Club</th><th>P</th><th>W</th><th>D</th><th>L</th><th>GD</th><th>Pts</th></tr>
-        </thead>
-        <tbody>
-          ${sorted.map((team,i)=>`
-            <tr>
-              <td>${i+1}</td>
-              <td>${team.name}</td>
-              <td>${team.played}</td>
-              <td>${team.wins}</td>
-              <td>${team.draws}</td>
-              <td>${team.losses}</td>
-              <td>${team.goalsFor-team.goalsAgainst}</td>
-              <td>${team.points}</td>
-            </tr>
-          `).join("")}
-        </tbody>
-      </table>
-    `;
+    const sorted=game.table.slice().sort((a,b)=>b.points-a.points||((b.goalsFor-b.goalsAgainst)-(a.goalsFor-a.goalsAgainst)));
+    table.innerHTML=`<table><thead><tr><th>#</th><th>Club</th><th>P</th><th>W</th><th>D</th><th>L</th><th>GD</th><th>Pts</th></tr></thead><tbody>${sorted.map((t,i)=>`<tr><td>${i+1}</td><td>${t.name}</td><td>${t.played}</td><td>${t.wins}</td><td>${t.draws}</td><td>${t.losses}</td><td>${t.goalsFor-t.goalsAgainst}</td><td>${t.points}</td></tr>`).join("")}</tbody></table>`;
   }
-
-  const cupList=$("cupBracket");
-  if(cupList){
-    cupList.innerHTML=`
-      <h2>🏆 Cup Bracket</h2>
-      <div class="cup-bracket">
-        ${game.cup.rounds.map((round,roundIndex)=>`
-          <div class="cup-round">
-            <h3>${cupRoundName(roundIndex)}</h3>
-            ${round.map(tie=>{
-              const score=tie.played?
-                `${tie.homeGoals} - ${tie.awayGoals}`:
-                "Not played";
-              const penalty=tie.penalties?
-                `<small>Penalties ${tie.penalties.home}-${tie.penalties.away}</small>`:"";
-              const winner=tie.winner?
-                `<small>Winner: ${tie.winner}</small>`:"";
-
-              return `
-                <div class="cup-tie ${tie.winner==="Football For Life"?"won":tie.played?"lost":""}">
-                  <strong>${tie.home}</strong>
-                  <span>${score}</span>
-                  <strong>${tie.away}</strong>
-                  ${penalty}
-                  ${winner}
-                </div>
-              `;
-            }).join("")}
-          </div>
-        `).join("")}
-      </div>
-      ${game.cup.champion?`<h3>🏆 Champions: ${game.cup.champion}</h3>`:""}
-      ${game.cup.eliminated?`<p>Football For Life have been eliminated from the cup.</p>`:""}
-    `;
-  }
+  const cupList=$("cupList");
+  if(cupList)cupList.innerHTML=`<div class="cup-bracket">${game.cup.rounds.map((round,i)=>`<div class="cup-round"><h3>${cupRoundName(i)}</h3>${round.map(t=>`<div class="cup-tie ${t.winner===game.club?"won":t.played?"lost":""}"><strong>${t.home}</strong><p>${t.played?`${t.homeGoals} - ${t.awayGoals}`:"vs"}</p><strong>${t.away}</strong>${t.penalties?`<small> Pens ${t.penalties.home}-${t.penalties.away}</small>`:""}${t.winner?`<p>Winner: ${t.winner}</p>`:""}</div>`).join("")}</div>`).join("")}</div>${game.cup.champion?`<h3>Cup winners: ${game.cup.champion}</h3>`:""}${game.cup.eliminated?"<p>Football For Life have been eliminated.</p>":""}`;
 }
 
 const formations={
   "4-3-3":["GK","RB","CB","CB","LB","CDM","CM","CM","RW","ST","LW"],
   "4-4-2":["GK","RB","CB","CB","LB","RM","CM","CM","LM","ST","ST"],
   "3-5-2":["GK","CB","CB","CB","RWB","CM","CM","CAM","LWB","ST","ST"],
-  "4-2-3-1":["GK","RB","CB","CB","LB","CDM","CDM","RW","CAM","LW","ST"]
+  "4-2-3-1":["GK","RB","CB","CB","LB","CDM","CDM","RW","CAM","LW","ST"],
+  "5-3-2":["GK","RWB","CB","CB","CB","LWB","CM","CM","CM","ST","ST"],
+  "3-4-1-2":["GK","CB","CB","CB","RM","CM","CM","LM","CAM","ST","ST"]
 };
 
 function playerPositions(player){
@@ -735,46 +632,23 @@ function getFormationSlots(){
 
 function renderTactics(){
   if(!game)return;
-
-  const container=$("tacticsContent");
-  if(!container)return;
-
-  container.innerHTML=`
-    <h2>Team Tactics</h2>
-    <label>Formation
-      <select id="formationSelect">
-        ${Object.keys(formations).map(f=>`
-          <option value="${f}" ${game.formation===f?"selected":""}>${f}</option>
-        `).join("")}
-      </select>
-    </label>
-    <div class="lineup-list">
-      ${getFormationSlots().map(slot=>`
-        <div class="lineup-slot">
-          <strong>${slot.role}</strong>
-          <select data-role="${slot.role}">
-            ${game.squad.map(player=>`
-              <option value="${player.id}" ${slot.player?.id===player.id?"selected":""}>
-                ${player.name} (${player.rating})
-              </option>
-            `).join("")}
-          </select>
-        </div>
-      `).join("")}
-    </div>
-  `;
-
-  $("formationSelect")?.addEventListener("change",e=>{
-    game.formation=e.target.value;
-    resetLineup();
-    renderTactics();
-  });
-
-  container.querySelectorAll("[data-role]").forEach(select=>{
-    select.addEventListener("change",()=>{
-      changeFormationPlayer(select.dataset.role,select.value);
-    });
-  });
+  const formation=$("formation");
+  if(formation)formation.value=game.formation;
+  const pitch=$("pitch");
+  if(pitch){
+    const roles=formationRoles();
+    pitch.innerHTML=roles.map(role=>{
+      const player=game.squad.find(p=>p.id===game.lineup[role]);
+      const options=game.squad.map(p=>`<option value="${p.id}" ${player?.id===p.id?"selected":""}>${p.name} (${p.rating})</option>`).join("");
+      return `<div class="pitchline"><div class="pitchplayer ${player&&eligibleForRole(player,role)?"in-position":"out-position"}"><span class="pitch-role">${role}</span><span class="pitch-name">${player?.name||"Empty"}</span><span class="pitch-ovr">${player?.rating??"-"}</span><select data-role="${role}">${options}</select></div></div>`;
+    }).join("");
+    pitch.querySelectorAll("[data-role]").forEach(sel=>sel.addEventListener("change",()=>changeFormationPlayer(sel.dataset.role,sel.value)));
+  }
+  const captain=$("captainSelect");
+  if(captain)captain.innerHTML=`<label>Captain <select id="captainChoice">${game.squad.map(p=>`<option value="${p.id}" ${game.captain===p.id?"selected":""}>${p.name}</option>`).join("")}</select></label>`;
+  $("captainChoice")?.addEventListener("change",e=>{game.captain=e.target.value;});
+  const token=$("tokenInventory");
+  if(token)token.textContent=`Tokens: ${game.tokens||0}`;
 }
 
 function changeFormationPlayer(role,id){
@@ -789,68 +663,27 @@ function setCaptain(id){
 
 function renderSquad(){
   if(!game)return;
-
-  const container=$("squadContent");
+  const container=$("squadList");
   if(!container)return;
-
-  container.innerHTML=`
-    <h2>Your Squad</h2>
-    <div class="squad-grid">
-      ${game.squad.map(player=>`
-        <div>
-          ${cardHTML(player)}
-          <button data-captain="${player.id}">
-            ${game.captain===player.id?"Captain":"Make Captain"}
-          </button>
-        </div>
-      `).join("")}
-    </div>
-    <h2>Collection</h2>
-    <div class="squad-grid">
-      ${game.collection.map(cardHTML).join("")||"<p>No collection cards yet.</p>"}
-    </div>
-  `;
-
-  container.querySelectorAll("[data-captain]").forEach(button=>{
-    button.addEventListener("click",()=>setCaptain(button.dataset.captain));
-  });
+  container.innerHTML=game.squad.map(player=>`<div class="card ${rarityClass(player.rarity)}">${cardHTML(player)}<p>${game.captain===player.id?"★ Captain":""}</p><button data-captain="${player.id}">Make Captain</button></div>`).join("")+game.collection.map(cardHTML).join("");
+  container.querySelectorAll("[data-captain]").forEach(b=>b.addEventListener("click",()=>{game.captain=b.dataset.captain;renderSquad();}));
 }
 
 function renderStats(){
   if(!game)return;
-
-  const container=$("statsContent");
+  const container=$("playerStats");
   if(!container)return;
-
-  container.innerHTML=`
-    <h2>Club Statistics</h2>
-    <p>Played: ${game.stats.played}</p>
-    <p>Wins: ${game.stats.wins}</p>
-    <p>Draws: ${game.stats.draws}</p>
-    <p>Losses: ${game.stats.losses}</p>
-    <p>Goals scored: ${game.stats.goals}</p>
-    <p>Goals conceded: ${game.stats.conceded}</p>
-  `;
+  container.innerHTML=`<p>Matches: ${game.stats.played} · Wins: ${game.stats.wins} · Draws: ${game.stats.draws} · Losses: ${game.stats.losses}</p><p>Goals: ${game.stats.goals} · Conceded: ${game.stats.conceded}</p><table><tr><th>Player</th><th>Apps</th><th>Goals</th></tr>${game.squad.map(p=>`<tr><td>${p.name}</td><td>${p.appearances}</td><td>${p.goals}</td></tr>`).join("")}</table>`;
 }
 
 function renderAchievements(){
-  const container=$("achievementsContent");
-  if(!container||!game)return;
-
-  container.innerHTML=`
-    <h2>Achievements</h2>
-    ${game.achievements.map(a=>`<p>🏅 ${a}</p>`).join("")||"<p>No achievements yet.</p>"}
-  `;
+  if(!game)return;
+  const container=$("achievementList");
+  if(container)container.innerHTML=game.achievements.map(a=>`<p>🏅 ${a}</p>`).join("")||"<p>No achievements yet.</p>";
 }
 
 function renderAll(){
-  renderFixtures();
-  renderTable();
-  renderSquad();
-  renderTactics();
-  renderStats();
-  renderAchievements();
-  saveCollection();
+  renderFixtures();renderTable();renderSquad();renderTactics();renderStats();renderAchievements();saveCollection();
 }
 
 function getStartingXI(team){
@@ -883,8 +716,7 @@ function beginLeagueMatch(){
     fixture
   });
 }
-
-function chooseUserAttacker(){
+ function chooseUserAttacker(){
   const attackers=game.squad.filter(p=>
     playerPositions(p).some(pos=>["ST","LW","RW","CAM"].includes(pos))
   );
@@ -948,82 +780,28 @@ function scoringCheck(attacking,defending,homeSide){
 }
 
 function renderMatch(){
-  const container=$("matchContent");
-  if(!container||!match)return;
-
-  const homeName=match.home?"Football For Life":match.opponent.name;
-  const awayName=match.home?match.opponent.name:"Football For Life";
-
-  container.innerHTML=`
-    <h2>${match.type==="cup"?"🏆 Cup Match":"League Match"}</h2>
-    <div class="scoreboard">
-      <strong>${homeName}</strong>
-      <span>${match.userGoals} - ${match.opponentGoals}</span>
-      <strong>${awayName}</strong>
-    </div>
-    <div id="matchCommentary" class="commentary">
-      ${match.commentary.map(line=>`<p>${line}</p>`).join("")}
-    </div>
-    <div id="chanceControls"></div>
-    <div id="substitutionControls"></div>
-  `;
-
-  renderSubstitutionControls();
-  renderChanceControls();
+  if(!match)return;
+  const title=$("matchTitle");
+  if(title)title.textContent=match.type==="cup"?`🏆 ${cupRoundName(game.cup.round)} — ${match.home?game.club:match.opponent.name} vs ${match.home?match.opponent.name:game.club}`:`${match.home?"Home":"Away"} League Match — ${match.opponent.name}`;
+  const minute=$("matchMinute");if(minute)minute.textContent=match.penalties?"Penalties":`Chance ${Math.min(match.chances,8)} / 8`;
+  const score=$("score");if(score)score.textContent=`${match.home?match.userGoals:match.opponentGoals} - ${match.home?match.opponentGoals:match.userGoals}`;
+  const possession=$("possession");if(possession)possession.textContent=match.penalties?"Penalty shootout":"Full match";
+  const commentary=$("commentary");if(commentary)commentary.innerHTML=match.commentary.map(line=>`<p>${line}</p>`).join("");
+  renderSubstitutionControls();renderChanceControls();
 }
 
 function renderChanceControls(){
-  const controls=$("chanceControls");
-  if(!controls||!match)return;
-
-  if(match.penalties){
-    const p=match.penalties;
-    controls.innerHTML=`
-      <div class="penalty-panel">
-        <h3>Penalty Shootout</h3>
-        <p>Home: ${p.home} · Away: ${p.away}</p>
-        <p>${p.suddenDeath?"Sudden death":"Five penalties each"}</p>
-        <p>${p.turn==="home"?match.cupTie.home:match.cupTie.away} are next.</p>
-        <button id="penaltyButton" class="primary-button">
-          Take next penalty
-        </button>
-      </div>
-    `;
-
-    $("penaltyButton")?.addEventListener("click",takeCupPenalty);
-    return;
-  }
-
-  if(match.finished){
-    controls.innerHTML=`<p>Full time.</p>`;
-    return;
-  }
-
-  controls.innerHTML=`
-    <button id="nextChanceButton" class="primary-button">Continue Match</button>
-  `;
-
+  const controls=$("chanceControls");if(!controls||!match)return;
+  if(match.penalties){const p=match.penalties;controls.innerHTML=`<div class="penalty-panel"><h3>Penalty Shootout</h3><p>Home ${p.home} — Away ${p.away}</p><p>${p.suddenDeath?"Sudden death":"Five kicks each"}</p><p>Next: ${p.turn==="home"?match.cupTie.home:match.cupTie.away}</p><button id="penaltyButton" class="primary" ${p.finished?"disabled":""}>Take next penalty</button></div>`;$("penaltyButton")?.addEventListener("click",takeCupPenalty);return;}
+  if(match.finished){controls.innerHTML="<p>Full time.</p>";return;}
+  controls.innerHTML=`<button id="nextChanceButton" class="primary">Continue Match</button>`;
   $("nextChanceButton")?.addEventListener("click",nextChance);
 }
 
 function renderSubstitutionControls(){
-  const container=$("substitutionControls");
-  if(!container||!match)return;
-
-  container.innerHTML=`
-    <h3>Substitutions (${match.substitutions}/3)</h3>
-    <div>
-      ${game.squad.map(player=>`
-        <button data-sub="${player.id}" ${match.substitutions>=3?"disabled":""}>
-          ${player.name}
-        </button>
-      `).join("")}
-    </div>
-  `;
-
-  container.querySelectorAll("[data-sub]").forEach(button=>{
-    button.addEventListener("click",()=>makeSubstitution(button.dataset.sub));
-  });
+  const container=$("substitutionControls");if(!container||!match)return;
+  container.innerHTML=`<h3>Substitutions (${match.substitutions}/3)</h3><div class="row">${game.squad.map(p=>`<button data-sub="${p.id}" ${match.substitutions>=3||match.finished?"disabled":""}>${p.name}</button>`).join("")}</div>`;
+  container.querySelectorAll("[data-sub]").forEach(b=>b.addEventListener("click",()=>makeSubstitution(b.dataset.sub)));
 }
 
 function makeSubstitution(id){
@@ -1188,8 +966,7 @@ function playNextCup(){
     cupTie:userTie
   });
 }
-
-function startCupPenalties(){
+ function startCupPenalties(){
   match.penalties={
     home:0,
     away:0,
@@ -1363,69 +1140,31 @@ function cupVictory(){
 
 function finishMatch(){
   if(!match||match.finished)return;
-
   if(match.type==="cup"){
-    if(match.userGoals===match.opponentGoals){
-      startCupPenalties();
-      return;
-    }
-
+    if(match.userGoals===match.opponentGoals){startCupPenalties();return;}
     match.finished=true;
     const tie=match.cupTie;
     const homeGoals=match.home?match.userGoals:match.opponentGoals;
     const awayGoals=match.home?match.opponentGoals:match.userGoals;
-    const winner=homeGoals>awayGoals?tie.home:tie.away;
-
-    tie.homeGoals=homeGoals;
-    tie.awayGoals=awayGoals;
-
-    completeUserCupTie(winner);
+    completeUserCupTie(homeGoals>awayGoals?tie.home:tie.away);
     return;
   }
-
   match.finished=true;
-
-  const userScore=match.userGoals;
-  const opponentScore=match.opponentGoals;
+  const userScore=match.userGoals, opponentScore=match.opponentGoals;
   const fixture=match.fixture;
-
-  fixture.played=true;
-  fixture.result=`${userScore}-${opponentScore}`;
-
-  game.stats.played++;
-  game.stats.goals+=userScore;
-  game.stats.conceded+=opponentScore;
-
-  const userTeam=game.teams.find(t=>t.name==="Football For Life");
-  const opponent=match.opponent;
-
-  updateRecord(userTeam,userScore,opponentScore);
-  updateRecord(opponent,opponentScore,userScore);
-
-  if(userScore>opponentScore){
-    game.stats.wins++;
-    showReward("Victory reward");
-  }else if(userScore===opponentScore){
-    game.stats.draws++;
-    showReward("Match reward");
-  }else{
-    game.stats.losses++;
-    showReward("Match reward");
-  }
-
+  fixture.played=true;fixture.result=`${userScore}-${opponentScore}`;
+  game.stats.played++;game.stats.goals+=userScore;game.stats.conceded+=opponentScore;
+  const userTeam=game.teams.find(t=>t.name===game.club), opponent=match.opponent;
+  updateRecord(userTeam,userScore,opponentScore);updateRecord(opponent,opponentScore,userScore);
+  if(userScore>opponentScore)game.stats.wins++;
+  else if(userScore===opponentScore)game.stats.draws++;
+  else game.stats.losses++;
   simulateOtherFixtures();
-
-  game.fixtureIndex++;
-  game.trainingDone=false;
-
+  game.fixtureIndex++;game.trainingDone=false;
   renderAll();
-
-  if(game.fixtureIndex>=30&&(game.cup.champion||game.cup.eliminated)){
-    endSeason();
-    return;
-  }
-
-  showScreen("fixtures");
+  if(game.fixtureIndex>=30&&(game.cup.champion||game.cup.eliminated)){endSeason();return;}
+  const rewardTitle=userScore>opponentScore?"Victory reward":"Match reward";
+  showReward(rewardTitle);
 }
 
 function updateRecord(team,scored,conceded){
@@ -1456,34 +1195,15 @@ function simulateOtherFixtures(){
 
 function showReward(title){
   if(!game)return;
-
-  const rarity=rollRarity();
-  const player=rollReward(rarity);
-
-  pendingReward={
-    type:"normal",
-    choices:[player],
-    callback:()=>{
-      if(player){
-        game.collection.push(player);
-        saveCollection();
-      }
-      renderAll();
-      showScreen("fixtures");
-    }
-  };
-
-  const container=$("rewardContent");
-  if(container){
-    container.innerHTML=`
-      <h2>${title}</h2>
-      <p>Your reward card is ready.</p>
-      ${cardHTML(player)}
-      <button id="claimRewardButton" class="primary-button">Claim Reward</button>
-    `;
-    showScreen("reward");
-    $("claimRewardButton")?.addEventListener("click",completeReward);
-  }
+  const isLegend=title.includes("Legend");
+  const choices=isLegend?(pendingReward?.choices||[]):[rollReward(rollRarity())];
+  if(!pendingReward)pendingReward={type:"normal",choices,callback:()=>{renderAll();showScreen("fixtures");}};
+  const heading=$("rewardTitle");if(heading)heading.textContent=title;
+  const container=$("rewardChoices");
+  if(container)container.innerHTML=choices.map(p=>`<div class="card ${rarityClass(p.rarity)}">${cardHTML(p)}<button data-reward="${p.id}">Choose this card</button></div>`).join("");
+  container?.querySelectorAll("[data-reward]").forEach(b=>b.addEventListener("click",()=>chooseReward(b.dataset.reward)));
+  const extra=$("rewardExtra");if(extra)extra.innerHTML="";
+  showScreen("reward");
 }
 
 function rollRarity(){
@@ -1507,7 +1227,7 @@ function rollReward(rarity){
   }
 
   const template=pick(available);
-  return makePlayer(template[0],template[1],overall[rarity],rarity,false);
+  return makePlayer(template[0],template[1],overall[rarity],rarity,true);
 }
 
 function chooseReward(id){
@@ -1519,6 +1239,11 @@ function chooseReward(id){
   if(pendingReward.type==="legend"){
     game.collection.push(player);
     saveCollection();
+  }else{
+    // League reward cards join the active Football For Life squad.
+    player.exclusive=true;
+    game.squad.push(player);
+    if(!game.teams[0].squad.includes(player))game.teams[0].squad.push(player);
   }
 
   completeReward();
@@ -1566,57 +1291,41 @@ function combineDuplicates(){
 
 function endSeason(){
   if(!game)return;
-
-  const container=$("seasonContent");
-  if(container){
-    container.innerHTML=`
-      <h2>Season ${game.season} Complete</h2>
-      <p>League fixtures completed: ${game.fixtureIndex}/30</p>
-      <p>Wins: ${game.stats.wins}</p>
-      <p>Draws: ${game.stats.draws}</p>
-      <p>Losses: ${game.stats.losses}</p>
-      <p>Goals scored: ${game.stats.goals}</p>
-      <p>Goals conceded: ${game.stats.conceded}</p>
-      <p>${game.cup.champion?"Cup winners: Football For Life":game.cup.eliminated?"Cup run ended before the final.":"Cup run complete."}</p>
-      <button id="nextSeasonButton" class="primary-button">Start New Season</button>
-    `;
-    showScreen("season");
-    $("nextSeasonButton")?.addEventListener("click",()=>{
-      game.season++;
-      game.fixtureIndex=0;
-      game.fixtures=makeFixtures();
-      game.teams.forEach(team=>{
-        team.played=0;
-        team.wins=0;
-        team.draws=0;
-        team.losses=0;
-        team.goalsFor=0;
-        team.goalsAgainst=0;
-        team.points=0;
-      });
-      game.stats={played:0,wins:0,draws:0,losses:0,goals:0,conceded:0};
-      game.cup=makeCup();
-      game.trainingDone=false;
-      renderAll();
-      showScreen("fixtures");
-    });
+  const choices=$("keepChoices");
+  if(choices){
+    choices.innerHTML=game.squad.map(p=>`<div class="card">${cardHTML(p)}<button data-keep="${p.id}">Keep this player</button></div>`).join("");
+    choices.querySelectorAll("[data-keep]").forEach(b=>b.addEventListener("click",()=>keepCard(b.dataset.keep)));
   }
+  const collection=$("collection");
+  if(collection)collection.innerHTML=`<h3>Season ${game.season} complete</h3><p>League matches: ${game.fixtureIndex}/30 · Wins ${game.stats.wins} · Draws ${game.stats.draws} · Losses ${game.stats.losses}</p><p>Goals scored ${game.stats.goals} · Goals conceded ${game.stats.conceded}</p><p>${game.cup.champion?"Cup winners: Football For Life":game.cup.eliminated?"Cup run ended before the final.":"Cup campaign complete."}</p><h3>Collection</h3>${game.collection.map(cardHTML).join("")}`;
+  showScreen("end");
 }
 
 function keepCard(id){
   if(!game)return;
-  const player=game.collection.find(p=>p.id===id);
-  if(player){
-    player.kept=true;
-    saveCollection();
+  const player=game.squad.find(p=>p.id===id);
+  if(!player)return;
+  if(!game.collection.some(p=>p.name===player.name)){
+    game.collection.push({...player,kept:true});
+  }
+  saveCollection();
+  const collection=$("collection");
+  if(collection){
+    const summary=collection.querySelector(".keep-confirmation");
+    if(summary)summary.remove();
+    collection.insertAdjacentHTML("beforeend",`<p class="keep-confirmation">${player.name} has been saved to your collection.</p>`);
   }
 }
 
-$("startButton")?.addEventListener("click",startRun);
 $("combineButton")?.addEventListener("click",combineDuplicates);
 
 window.addEventListener("error",event=>{
   console.error("Game error:",event.message);
+  const box=$("fatalError");
+  if(box){box.classList.remove("hidden");box.textContent="Game error: "+event.message;}
 });
 
 renderPerks();
+</script>
+</body>
+</html>
