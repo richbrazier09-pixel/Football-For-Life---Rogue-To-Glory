@@ -410,14 +410,15 @@ function makeCup(){
     firstRound.push(makeCupTie(teams[i],teams[i+1]));
   }
 
-  return {
-    rounds:[firstRound],
-    round:0,
-    eliminated:false,
-    champion:null,
-    history:[]
-  };
-}
+ return {
+  rounds:[firstRound],
+  round:0,
+  eliminated:false,
+  champion:null,
+  history:[],
+  lastPlayedAt:-1
+};
+
 
 function cupRoundName(round){
   return ["Round of 16","Quarter-finals","Semi-finals","Final"][round]||"Cup";
@@ -431,6 +432,7 @@ function cupIsDue(){
 
   return expectedRound!==-1 &&
     game.cup.round===expectedRound &&
+    game.cup.lastPlayedAt!==game.fixtureIndex &&
     !game.cup.eliminated &&
     !game.cup.champion;
 }
