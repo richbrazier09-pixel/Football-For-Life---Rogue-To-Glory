@@ -1,4 +1,3 @@
-```html
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -74,6 +73,15 @@ td,th{padding:8px;border-bottom:1px solid var(--line);text-align:left}
  .pitch-name{font-size:10px}
  .pitch-ovr{font-size:10px}
 }
+ 
+.screen {
+  display: none;
+}
+
+.screen.active {
+  display: block;
+}
+
 </style>
 </head>
 <body>
@@ -94,104 +102,66 @@ td,th{padding:8px;border-bottom:1px solid var(--line);text-align:left}
 <button onclick="showScreen('achievements')">Achievements</button>
 </nav>
 
+
 <main>
-<section id="startScreen" class="panel">
-<h2>Start your journey</h2>
-<p>Choose one perk for this run. Your club is Football For Life, based in Ellesmere Port.</p>
-<div id="perks" class="grid"></div>
-<p id="selectedPerkText" class="small">Selected perk: Home Advantage</p>
-<button id="startButton" class="primary" onclick="startRun()">Start Run</button>
-</section>
+  <section id="startScreen" class="screen active panel">
+    <h2>Start your journey</h2>
+    <p>Choose one perk for this run. Your club is Football For Life, based in Ellesmere Port.</p>
+    <div id="perkChoices" class="grid"></div>
+    <p id="selectedPerkText" class="small">Selected perk: Home Advantage</p>
+    <button id="startButton" class="primary">Start Run</button>
+  </section>
 
-<section id="mapScreen" class="hidden">
-<div class="panel">
-<h2>Football For Life — Ellesmere Port</h2>
-<div id="map"></div>
-<p class="small">Town-centre positions. Map tiles © OpenStreetMap contributors.</p>
-</div>
-</section>
+  <section id="fixturesScreen" class="screen">
+    <div class="panel" id="fixturesContent"></div>
+  </section>
 
-<section id="trainingScreen" class="hidden">
-<div class="panel"><h2>Weekly Training</h2><div id="trainingInfo"></div><button class="primary" onclick="train()">Simulate Training</button></div>
-</section>
+  <section id="tableScreen" class="screen">
+    <div class="panel" id="leagueTable"></div>
+    <div class="panel" id="cupBracket"></div>
+  </section>
 
-<section id="fixturesScreen" class="hidden">
-<div class="panel"><h2>Season Fixtures</h2><div id="fixturesList"></div></div>
-</section>
+  <section id="tacticsScreen" class="screen">
+    <div class="panel" id="tacticsContent"></div>
+  </section>
 
-<section id="tableScreen" class="hidden">
-<div class="panel"><h2>League Table</h2><div id="tableList"></div></div>
-<div class="panel"><h3>Cup Competition</h3><div id="cupList"></div></div>
-</section>
+  <section id="squadScreen" class="screen">
+    <div class="panel" id="squadContent"></div>
+  </section>
 
-<section id="tacticsScreen" class="hidden">
-<div class="panel">
-<h2>Team Tactics</h2>
-<label>Formation
-<select id="formation" onchange="resetLineup();renderTactics()">
-<option value="4-4-2">4-4-2</option>
-<option value="4-3-3">4-3-3</option>
-<option value="4-2-3-1">4-2-3-1</option>
-<option value="5-3-2">5-3-2</option>
-<option value="3-4-1-2">3-4-1-2</option>
-</select>
-</label>
-<div class="glow-key">
-<span><i class="glow-dot green"></i> Eligible position</span>
-<span><i class="glow-dot orange"></i> Out of position</span>
-</div>
-<p class="formation-note">The pitch is arranged from forwards at the top to goalkeeper at the bottom. You can select any player in an outfield slot; orange means they are outside their supplied positions.</p>
-<p id="tokenInventory"></p>
-<div id="pitch"></div>
-<div id="captainSelect"></div>
-<div id="tacticSubs"></div>
-</div>
-</section>
+  <section id="statsScreen" class="screen">
+    <div class="panel" id="statsContent"></div>
+  </section>
 
-<section id="squadScreen" class="hidden">
-<div class="panel"><h2>Squad Cards</h2><div id="squadList" class="grid"></div></div>
-</section>
+  <section id="achievementsScreen" class="screen">
+    <div class="panel" id="achievementsContent"></div>
+  </section>
 
-<section id="statsScreen" class="hidden">
-<div class="panel"><h2>Player Statistics</h2><div id="playerStats"></div></div>
-</section>
+  <section id="trainingScreen" class="screen">
+    <div class="panel" id="trainingContent"></div>
+  </section>
 
-<section id="achievementsScreen" class="hidden">
-<div class="panel"><h2>Achievements</h2><div id="achievementList"></div></div>
-</section>
+  <section id="mapScreen" class="screen">
+    <div class="panel">
+      <h2>Football For Life — Ellesmere Port</h2>
+      <div id="map"></div>
+      <p class="small">Town-centre positions. Map tiles © OpenStreetMap contributors.</p>
+    </div>
+  </section>
 
-<section id="matchScreen" class="hidden">
-<div class="panel">
-<h2 id="matchTitle">Match</h2>
-<div class="row">
-<span class="badge" id="matchMinute">Minute 1</span>
-<span class="badge" id="score">0 - 0</span>
-<span class="badge" id="possession"></span>
-</div>
-<div id="commentary"></div>
-<div id="chanceControls" class="panel"></div>
-<div id="substitutionControls" class="substitution-box"></div>
-</div>
-</section>
+  <section id="matchScreen" class="screen">
+    <div class="panel" id="matchContent"></div>
+  </section>
 
-<section id="rewardScreen" class="hidden">
-<div class="panel">
-<h2 id="rewardTitle">Choose your reward</h2>
-<div id="rewardChoices" class="grid"></div>
-<div id="rewardExtra"></div>
-</div>
-</section>
+  <section id="rewardScreen" class="screen">
+    <div class="panel" id="rewardContent"></div>
+  </section>
 
-<section id="endScreen" class="hidden">
-<div class="panel">
-<h2>Run Complete</h2>
-<p>Choose one card from your squad to keep permanently, including its attached token.</p>
-<div id="keepChoices" class="grid"></div>
-<div id="collection"></div>
-<button onclick="location.reload()">Return to Start</button>
-</div>
-</section>
+  <section id="seasonScreen" class="screen">
+    <div class="panel" id="seasonContent"></div>
+  </section>
 </main>
+
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>
